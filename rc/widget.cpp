@@ -1,0 +1,342 @@
+﻿#include "widget.h"
+#include "ui_widget.h"
+
+Widget::Widget(QWidget *parent)
+    : QWidget(parent)
+    , ui(new Ui::Widget)
+{
+    QStringList serialNamePort;
+        ui->setupUi(this);
+        this->setWindowTitle("rc_serial");
+        init();
+        grid = QVector<QVector<BlockType>>(4, QVector<BlockType>(3, EMPTY));
+        serialPort = new QSerialPort(this);
+        // 查找所有可用串口
+           QStringList allPorts;
+           foreach (const QSerialPortInfo &info, QSerialPortInfo::availablePorts())
+           {
+               allPorts << info.portName();
+           }
+
+           // 优先查找通过软链接命名的串口
+           QString qtPort = "qt_";
+
+           // 方法1：直接检查串口列表中是否有软链接名称
+           if (allPorts.contains(qtPort)) {
+               // 如果直接能找到qt_，说明系统已经识别了软链接
+               ui->serialBox->addItem(qtPort);
+               ui->serialBox->setCurrentText(qtPort);
+               qDebug() << "找到软链接串口:" << qtPort;
+           }
+           // 方法2：检查/dev目录下的串口设备文件
+           else {
+               QDir devDir("/dev");
+               QStringList devFilters;
+               devFilters << "ttyUSB*" << "qt_*" << "ttyACM*";
+               QStringList serialDevices = devDir.entryList(devFilters, QDir::System);
+
+               qDebug() << "/dev目录下的串口设备:" << serialDevices;
+
+               // 优先查找qt_
+               if (serialDevices.contains("qt_")) {
+                   ui->serialBox->addItem("qt_");
+                   ui->serialBox->setCurrentText("qt_");
+                   qDebug() << "在/dev目录下找到qt_";
+               }
+               // 如果都没有，显示所有可用串口
+               else {
+                   ui->serialBox->addItems(allPorts);
+                   if (!allPorts.isEmpty()) {
+                       QMessageBox::information(this, "提示",
+                           QString("未找到软链接串口，请从列表中选择"));
+                   } else {
+                       QMessageBox::warning(this, "警告", "未找到任何可用串口");
+                   }
+               }
+           }
+
+           ui->Button_send->setEnabled(false);
+           ui->textBrowser->clear();
+}
+
+Widget::~Widget()
+{
+    delete ui;
+}
+
+//初始化按键颜色及按键状态
+void Widget::init()
+{
+    numberButtons = {
+            ui->Button_1, ui->Button_2, ui->Button_3,
+            ui->Button_4, ui->Button_5, ui->Button_6,
+            ui->Button_7, ui->Button_8, ui->Button_9,
+            ui->Button_10, ui->Button_11, ui->Button_12
+        };
+    QString baseStyle = "";
+    for(int i = 0; i < numberButtons.size(); i++){
+        buttonStates.append(false);
+        numberButtons[i]->setStyleSheet(baseStyle);
+    }
+}
+
+//设置颜色
+QString Widget::setColor()
+{
+    QString nowcolor;
+       if (mode == 1) {        // R1: 蓝色
+           nowcolor = "#9999ff";
+       } else if (mode == 2) { // R2: 绿色
+           nowcolor = "#99ff99";
+       } else if (mode == 3) { // Fa: 红色
+           nowcolor = "#ff9999";
+       } else {                // 默认
+           nowcolor = "#f0f0f0";
+       }
+
+    return QString(
+                "QPushButton {"
+                "    background-color: %1;"
+                "    color: white;"
+                "    border-radius: 8px;"
+                "    padding: 12px;"
+                "    font-size: 14px;"
+                "    font-weight: bold;"
+                "}"
+                "QPushButton:hover {"
+                "    background-color: %2;"
+                "    border-color: #333;"
+                "}"
+                ).arg(nowcolor).arg(nowcolor);
+}
+
+//列表选取
+QByteArray* Widget::setBuffer()
+{
+    switch (mode) {
+        case 1: return &R1Buffer;
+        case 2: return &R2Buffer;
+        case 3: return &FaBuffer;
+        default: return nullptr;
+    }
+}
+
+//在不同模式下点击的块设置不同颜色并放入各自列表
+void Widget::setPush(uint8_t num)
+{
+    int index = num - 1;
+    QByteArray* buf = setBuffer();
+    if (!buf) {
+        QMessageBox::warning(this, "警告", "请先选择模式 (R1/R2/Fa)");
+        return;
+    }
+    buttonStates[index] = !buttonStates[index];
+    if (buttonStates[index]) {
+        QString style = setColor();
+        numberButtons[index]->setStyleSheet(style);
+        if ((mode == 1 && buf->size() >= 3) ||
+           (mode == 2 && buf->size() >= 4) ||
+           (mode == 3 && buf->size() >= 1))
+        {
+            QMessageBox::warning(this, "警告",
+            QString("模式%1缓冲区已满").arg(mode));
+            buttonStates[index] = false;
+            numberButtons[index]->setStyleSheet("");
+            return;
+        }
+
+        buf->append(static_cast<char>(num));
+    }
+    else {
+        numberButtons[index]->setStyleSheet("");
+        for (int i = buf->size() - 1; i >= 0; i--) {
+            if (static_cast<uint8_t>(buf->at(i)) == num) {
+                buf->remove(i, 1);
+                break;
+            }
+        }
+    }
+}
+
+//显示当前某列表里的块
+void Widget::display(QString text)
+{
+    if (mode == 1) {
+        ui->textBrowser->setText("R1:" + text);
+    }
+    else if (mode == 2) {
+        ui->textBrowser->setText("R2:" + text);
+    }
+    else if (mode == 3) {
+        ui->textBrowser->setText("Fa:" + text);
+    }
+    else {
+        ui->textBrowser->setText("请选择模式");
+    }
+}
+
+//更新显示，提示是否可以发送
+void Widget::updateDisplay()
+{
+    QByteArray* buff = setBuffer();
+    if (!buff) {
+        ui->textBrowser->setText("请选择模式");
+        return;
+    }
+    // 更新显示当前选择的数字
+    QString displayText;
+    for (int i = 0; i < buff->size(); i++) {
+        displayText += QString::number(static_cast<uint8_t>(buff->at(i)));
+        if (i < buff->size() - 1) {
+            displayText += " ";
+        }
+    }
+    display(displayText);
+    if (R1Buffer.size() == 3 && R2Buffer.size() == 4 && FaBuffer.size() == 1)
+    {
+        ui->textBrowser->append("数据已就位");
+    }
+}
+
+//根据各块对应的列表把位置填入地图
+void Widget::setGrid()
+{
+    for(uint8_t i = 1; i < 13; i++){
+        if(R1Buffer.contains(static_cast<uint8_t>(i))){
+            grid[mapID[i][0]][mapID[i][1]] = R1;
+        }
+        else if(R2Buffer.contains(static_cast<uint8_t>(i))){
+            grid[mapID[i][0]][mapID[i][1]] = R2;
+        }
+        else if(FaBuffer.contains(static_cast<uint8_t>(i))){
+            grid[mapID[i][0]][mapID[i][1]] = FA;
+        }
+        else{
+            grid[mapID[i][0]][mapID[i][1]] = EMPTY;
+        }
+    }
+}
+
+//vector转换为qbytearray
+QByteArray Widget::vecToQby(QVector<int> re){
+    QByteArray byteArray;
+    for (int value : re) {
+        if (value >= 0 && value <= 255) {
+            byteArray.append(static_cast<char>(value));
+        } else {
+            qWarning() << "值超出范围:" << value;
+        }
+    }
+    return byteArray;
+}
+
+void Widget::on_openButton_clicked()
+{
+    /* 串口设置 */
+    serialPort->setPortName(ui->serialBox->currentText());
+    serialPort->setBaudRate(ui->baudratelBox->currentText().toInt());
+    serialPort->setDataBits(QSerialPort::Data8);
+    serialPort->setStopBits(QSerialPort::OneStop);
+    serialPort->setParity(QSerialPort::NoParity);
+
+    if(serialPort->open(QIODevice::ReadWrite))
+    {
+        ui->Button_send->setEnabled(true);
+        ui->serialBox->setEnabled(false);
+        ui->baudratelBox->setEnabled(false);
+        ui->openButton->setEnabled(false); // 禁用打开按钮
+        ui->closeButton_2->setEnabled(true); // 启用关闭按钮
+    }
+    else
+    {
+        QMessageBox::critical(this, "打开串口错误", "无法打开串口，请检查串口是否被占用");
+    }
+}
+
+void Widget::on_closeButton_2_clicked()
+{
+    serialPort->close();
+    ui->Button_send->setEnabled(false);
+    ui->serialBox->setEnabled(true);
+    ui->baudratelBox->setEnabled(true);
+    ui->openButton->setEnabled(true); // 启用打开按钮
+    ui->closeButton_2->setEnabled(false); // 禁用关闭按钮
+}
+
+void Widget::on_Button_1_clicked() { setPush(1); updateDisplay(); }
+void Widget::on_Button_2_clicked() { setPush(2); updateDisplay(); }
+void Widget::on_Button_3_clicked() { setPush(3); updateDisplay(); }
+void Widget::on_Button_4_clicked() { setPush(4); updateDisplay(); }
+void Widget::on_Button_5_clicked() { setPush(5); updateDisplay(); }
+void Widget::on_Button_6_clicked() { setPush(6); updateDisplay(); }
+void Widget::on_Button_7_clicked() { setPush(7); updateDisplay(); }
+void Widget::on_Button_8_clicked() { setPush(8); updateDisplay(); }
+void Widget::on_Button_9_clicked() { setPush(9); updateDisplay(); }
+void Widget::on_Button_10_clicked() { setPush(10); updateDisplay(); }
+void Widget::on_Button_11_clicked() { setPush(11); updateDisplay(); }
+void Widget::on_Button_12_clicked() { setPush(12); updateDisplay(); }
+
+void Widget::on_Button_send_clicked()
+{
+    dataBuffer = R1Buffer + R2Buffer + FaBuffer;
+    QByteArray sendData;
+    if (dataBuffer.isEmpty()) {
+        QMessageBox::warning(this, "警告", "没有数据可发送");
+        return;
+    }
+    if(dataBuffer.size() != 8){
+        QMessageBox::warning(this, "警告", "数据位数不准确");
+        return;
+    }
+
+    setGrid();//设置地图
+    AutoPath ap;
+    PathResult result = ap.planBestPath(grid);//执行算法
+    QVector<int> path = ap.outPutPath(result);//输出结果
+    //转换结果并添加包头包尾
+    if (result.isFeasible){
+        sendData = vecToQby(path);
+        sendData.prepend(0xAA);
+        sendData.append(0xBB);
+        serialPort->write(sendData);
+        QString hexString = sendData.toHex(' ').toUpper();
+        ui->textBrowser->append("已发送: " + hexString);
+        sendData.remove(0, 1);
+        sendData.chop(1);
+    }
+    else{
+        ui->textBrowser->append("数据无效");
+    }
+}
+
+void Widget::on_clearButton_clicked()
+{
+    R1Buffer.clear();
+    R2Buffer.clear();
+    FaBuffer.clear();
+    for (int i = 0; i < buttonStates.size(); i++) {
+        buttonStates[i] = false;
+        numberButtons[i]->setStyleSheet("");
+    }
+    mode = 0;
+    updateDisplay();
+    ui->textBrowser->append("已清空所有数据");
+}
+
+void Widget::on_Button_FA_clicked()
+{
+    mode = 3;
+}
+
+
+void Widget::on_Button_R1_clicked()
+{
+    mode = 1;
+}
+
+
+void Widget::on_Button_R2_clicked()
+{
+    mode = 2;
+}
+
