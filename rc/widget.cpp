@@ -293,6 +293,18 @@ void Widget::on_Button_send_clicked()
     AutoPath ap;
     PathResult result = ap.planBestPath(grid);//执行算法
     QVector<int> path = ap.outPutPath(result);//输出结果
+
+    if (R1Buffer.contains(static_cast<char>(1)) && path[0] == 1) {
+        path.insert(1, 1);
+    }
+    else if (R1Buffer.contains(static_cast<char>(2)) && path[0] == 2) {
+        path.insert(1, 1);
+    }
+    else if (R1Buffer.contains(static_cast<char>(3)) && path[0] == 3) {
+        path.insert(1, 1);
+    }
+    else path.insert(1, 0);
+
     //转换结果并添加包头包尾
     if (result.isFeasible){
         sendData = vecToQby(path);

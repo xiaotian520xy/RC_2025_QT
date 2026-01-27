@@ -2,6 +2,7 @@
 #define AUTOPATH_H
 
 #include <QVector>
+#include <algorithm>
 //示意图
 /*r
  *
@@ -10,7 +11,7 @@
  *1      6  5  4
  *0      3  2  1
  *
- *       0  1  2    c
+ *       3  2  1    c
  */
 
 enum BlockType {
@@ -23,10 +24,9 @@ enum BlockType {
 struct PathResult {
     bool isFeasible;
     int totalTime;
-    int colIndex; // 0=左, 1=中, 2=右
+    int colIndex; // 3=左, 2=中, 1=右
     QVector<int> taskBlocks;  // 存放作为任务取走的ID
     QVector<int> wasteBlocks; // 存放作为丢弃取走的ID
-
     PathResult() : isFeasible(false), totalTime(0), colIndex(-1) {}
 };
 

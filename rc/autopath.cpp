@@ -24,6 +24,23 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
             return res;//有假则不取
         }
     }
+    bool startOnPath = (grid[0][col] == R2);
+    if (!startOnPath) {
+        int bestSideId = -1;
+        for (int c = 0; c < 3; c++) {
+            if (c == col) continue;
+            if (grid[0][c] == R2) {
+                bestSideId = getBlockID(0, c);
+                res.taskBlocks.append(bestSideId);
+                break;
+            }
+        }
+        if (bestSideId != -1) {
+            take_count = 1;
+            res.totalTime += 2;
+        }
+    }
+
     //计算所需时间，即能直走不侧取，能丢块不侧取，少r1则走之
     for (uint8_t i = 0; i < 4; i++){
         int current_id = getBlockID(i, col);
@@ -58,6 +75,7 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
                 if (sc >= 0 && sc < 3) {
                     if (grid[i][sc] == R2) {
                         int side_id = getBlockID(i, sc);
+                        if (res.taskBlocks.contains(side_id)) continue;
                         res.totalTime += 2;
                         res.taskBlocks.append(side_id);
                         take_count++;
@@ -93,9 +111,9 @@ PathResult AutoPath::planBestPath(const QVector<QVector<BlockType>>& grid) {
 QVector<int> AutoPath::outPutPath(const PathResult& res){
     if (!res.isFeasible) return {};
     QVector<int> take_and_waste;
-    if (res.colIndex == 0) {take_and_waste << 0 << 3 << 6 << 9 << 12;}
-    else if (res.colIndex == 1) {take_and_waste << 1 << 2 << 5 << 8 << 11;}
-    else if (res.colIndex == 2) {take_and_waste << 2 << 1 << 4 << 7 << 10;}
+    if (res.colIndex == 0) {take_and_waste << 3 << 3 << 6 << 9 << 12;}
+    else if (res.colIndex == 1) {take_and_waste << 2 << 2 << 5 << 8 << 11;}
+    else if (res.colIndex == 2) {take_and_waste << 1 << 1 << 4 << 7 << 10;}
     take_and_waste.append(res.taskBlocks);
     take_and_waste.append(res.wasteBlocks);
     while (take_and_waste.size() < 9) {
@@ -103,4 +121,3 @@ QVector<int> AutoPath::outPutPath(const PathResult& res){
         }
     return take_and_waste;
 }
-
