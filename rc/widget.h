@@ -90,5 +90,6 @@ private:
     void display(QString text);
     void setGrid();
     QByteArray vecToQby(QVector<int> re);
+    uint8_t get_r1_path(const QVector<int> &path);
 };
 #endif // WIDGET_H

@@ -276,6 +276,35 @@ void Widget::on_Button_10_clicked() { setPush(10); updateDisplay(); }
 void Widget::on_Button_11_clicked() { setPush(11); updateDisplay(); }
 void Widget::on_Button_12_clicked() { setPush(12); updateDisplay(); }
 
+uint8_t Widget::get_r1_path(const QVector<int> &path)
+{
+    uint8_t k = 0, l = 0;
+    uint8_t r2_path = path[0];
+    for(uint8_t id : R1Buffer)
+    {
+        if((id - r2_path) % 3 == 0){
+            k++;
+        }
+        if(id % 3 == 0){
+            l++;
+        }
+    }
+    if(k > 0){
+        return r2_path;
+    }else{
+        int8_t dif = R1Buffer[0] - r2_path;
+        if(l > 0){
+            return 3;
+        }else if(dif == -1){
+            return 2;
+        }else if(dif == -2 || dif % 3 == 1){
+            return 1;
+        }else{
+            return 0;
+        }
+    }
+}
+
 void Widget::on_Button_send_clicked()
 {
     dataBuffer = R1Buffer + R2Buffer + FaBuffer;
@@ -304,6 +333,7 @@ void Widget::on_Button_send_clicked()
         path.insert(1, 1);
     }
     else path.insert(1, 0);
+    path.insert(path.begin() + 1, get_r1_path(path));
 
     //转换结果并添加包头包尾
     if (result.isFeasible){

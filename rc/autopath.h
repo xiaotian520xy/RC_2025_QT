@@ -21,6 +21,16 @@ enum BlockType {
     FA = 9    // 假块
 };
 
+struct TimeConfig
+{
+    double forward_pick = 1.0;     // 正着取块时间 (s)
+    double side_pick = 3.0;        // 侧着取块时间 (s)
+    double discard_time = 1.0;     // 丢弃货物时间 (s)
+    double wait_clear_first = 0.0; // 第一次清障等待 (s)
+    double wait_clear_after = 3.0; // 后续清障等待 (s)
+    double move_time = 0.5;        // 第一排取完侧移时间 (s)
+};
+
 struct PathResult {
     bool isFeasible;
     int totalTime;
@@ -38,6 +48,7 @@ public:
     QVector<int> outPutPath(const PathResult& res);
 private:
     int getBlockID(int r, int c);
+    int changeColID(int id);
     PathResult pathDecision(int col, const QVector<QVector<BlockType>>& grid);
 };
 

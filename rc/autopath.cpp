@@ -1,13 +1,24 @@
 #include "autopath.h"
 
 AutoPath::AutoPath() {}
-
+TimeConfig g_time;
 //获取r行c列块id
 int AutoPath::getBlockID(int r, int c){
     if (c == 0) return 3 + r * 3;
     if (c == 1) return 2 + r * 3;
     if (c == 2) return 1 + r * 3;
     return 0;
+}
+
+int AutoPath::changeColID(int id)
+{
+    if (id == 0)
+        return 3;
+    if (id == 1)
+        return 2;
+    if (id == 2)
+        return 1;
+    return -1;
 }
 
 //单列计算时间
@@ -18,6 +29,7 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
     res.totalTime = 0;
 
     uint8_t take_count = 0;
+    uint8_t r1_count = 0;
     for (uint8_t i = 0; i < 4; i++){
         if (grid[i][col] == FA){
             res.isFeasible = false;
@@ -37,7 +49,7 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
         }
         if (bestSideId != -1) {
             take_count = 1;
-            res.totalTime += 2;
+            res.totalTime += g_time.forward_pick;
         }
     }
 
@@ -46,16 +58,22 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
         int current_id = getBlockID(i, col);
         BlockType current_block = grid[i][col];
         if (current_block == R1){
-            res.totalTime += 5;
+            if (r1_count == 0){
+                    res.totalTime += g_time.wait_clear_first;
+                    r1_count++;
+            }
+            else{
+                    res.totalTime += g_time.wait_clear_after;
+            }
         }
         else if (current_block == R2){
             if(take_count < 2){
-                res.totalTime += 1;
+                res.totalTime += g_time.forward_pick;
                 res.taskBlocks.append(current_id);
                 take_count++;
             }
             else {
-                res.totalTime += 3;
+                res.totalTime += g_time.discard_time;
                 res.wasteBlocks.append(current_id);
             }
         }
@@ -76,7 +94,7 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
                     if (grid[i][sc] == R2) {
                         int side_id = getBlockID(i, sc);
                         if (res.taskBlocks.contains(side_id)) continue;
-                        res.totalTime += 2;
+                        res.totalTime += g_time.side_pick;
                         res.taskBlocks.append(side_id);
                         take_count++;
                         if(take_count + farRealBlock >= 2) break;
@@ -98,10 +116,15 @@ PathResult AutoPath::planBestPath(const QVector<QVector<BlockType>>& grid) {
     for (int i = 0; i < 3; i++) {
         PathResult current = pathDecision(i, grid);
         if (current.isFeasible) {
-            if (current.totalTime < minTime) {
-                minTime = current.totalTime;
-                bestRes = current;
-            }
+            if (current.taskBlocks[0] < 4 && current.taskBlocks[0] != changeColID(current.colIndex))
+                        {
+                            current.totalTime += g_time.move_time;
+                        }
+                        if (current.totalTime < minTime)
+                        {
+                            minTime = current.totalTime;
+                            bestRes = current;
+                        }
         }
     }
     return bestRes;
