@@ -3,6 +3,8 @@
 
 #include <QVector>
 #include <algorithm>
+#include <QtAlgorithms>
+#include <QDebug>
 //示意图
 /*r
  *
@@ -24,7 +26,7 @@ enum BlockType {
 struct TimeConfig
 {
     double forward_pick = 1.0;     // 正着取块时间 (s)
-    double side_pick = 3.0;        // 侧着取块时间 (s)
+    double side_pick = 5.0;        // 侧着取块时间 (s)
     double discard_time = 1.0;     // 丢弃货物时间 (s)
     double wait_clear_first = 0.0; // 第一次清障等待 (s)
     double wait_clear_after = 3.0; // 后续清障等待 (s)
@@ -35,9 +37,11 @@ struct PathResult {
     bool isFeasible;
     int totalTime;
     int colIndex; // 3=左, 2=中, 1=右
+    int eocol;
+    int oncol;
     QVector<int> taskBlocks;  // 存放作为任务取走的ID
     QVector<int> wasteBlocks; // 存放作为丢弃取走的ID
-    PathResult() : isFeasible(false), totalTime(0), colIndex(-1) {}
+    PathResult() : isFeasible(false), totalTime(0), colIndex(-1), eocol(-1), oncol(false) {}
 };
 
 class AutoPath
@@ -45,10 +49,14 @@ class AutoPath
 public:
     AutoPath();
     PathResult planBestPath(const QVector<QVector<BlockType>>& grid);
-    QVector<int> outPutPath(const PathResult& res);
+    QVector<int> outPutPath(PathResult& res);
 private:
     int getBlockID(int r, int c);
     int changeColID(int id);
+    bool isFaColumn(const QVector<QVector<BlockType>> &grid, int col);
+    bool isEmptyOrOneColumn(const QVector<QVector<BlockType>> &grid, int col);
+    int getEOColumn(const QVector<QVector<BlockType>> &grid);
+    int onColumn(const QVector<QVector<BlockType>> &grid, int col);
     PathResult pathDecision(int col, const QVector<QVector<BlockType>>& grid);
 };
 

@@ -2,6 +2,7 @@
 
 AutoPath::AutoPath() {}
 TimeConfig g_time;
+
 //获取r行c列块id
 int AutoPath::getBlockID(int r, int c){
     if (c == 0) return 3 + r * 3;
@@ -21,6 +22,72 @@ int AutoPath::changeColID(int id)
     return -1;
 }
 
+int AutoPath::onColumn(const QVector<QVector<BlockType>> &grid, int col)
+{
+    int oneBlock = 0;
+    if (col >= 0){
+        for (int i = 0; i < 4; i++){
+            if(grid[i][col] == R2){
+                oneBlock = getBlockID(i, col);
+            }
+        }
+    }
+    return oneBlock;
+
+}
+
+bool AutoPath::isFaColumn(const QVector<QVector<BlockType>> &grid, int col)
+{
+    for (uint8_t i = 0; i < 4; i++){
+        if (grid[i][col] == FA){
+                return false;
+        }
+    }
+    return true;
+}
+
+bool AutoPath::isEmptyOrOneColumn(const QVector<QVector<BlockType>> &grid, int col)
+{
+    int n1 = 0;
+    int n2 = 0;
+    for (int i = 0; i < 4; i++){
+        if (grid[i][col] == R2){
+            n2++;
+        }else if (grid[i][col] == R1){
+            n1++;
+        }
+    }
+    if(n2 < 2 && n1 < 1 && isFaColumn(grid, col)){
+        return true;
+    }
+    //else if(n2 < 1 && n1 < 2 && isFaColumn(grid, col)){
+    //    return true;
+    //}
+    else{
+        return false;
+    }
+    return false;
+}
+
+int AutoPath::getEOColumn(const QVector<QVector<BlockType>> &grid)
+{
+    int l = 0;
+    QVector <int> gcol;
+    gcol.clear();
+    for(int i = 0; i < 3; i++){
+        if(isEmptyOrOneColumn(grid, i)){
+            l++;
+            gcol.append(i);
+            qDebug() << i;
+        }
+    }
+    if(l == 0){
+        return -1;
+    }else if(l > 0){
+        return gcol[0];
+    }
+    return -1;
+}
 //单列计算时间
 PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& grid) {
     PathResult res;
@@ -116,24 +183,55 @@ PathResult AutoPath::planBestPath(const QVector<QVector<BlockType>>& grid) {
     for (int i = 0; i < 3; i++) {
         PathResult current = pathDecision(i, grid);
         if (current.isFeasible) {
-            if (current.taskBlocks[0] < 4 && current.taskBlocks[0] != changeColID(current.colIndex))
-                        {
-                            current.totalTime += g_time.move_time;
-                        }
-                        if (current.totalTime < minTime)
-                        {
-                            minTime = current.totalTime;
-                            bestRes = current;
-                        }
+            if (current.taskBlocks[0] < 4 && current.taskBlocks[0] != changeColID(current.colIndex)){
+                current.totalTime += g_time.move_time;
+             }
+             if (current.totalTime < minTime){
+                minTime = current.totalTime;
+                bestRes = current;
+             }
         }
     }
+    bestRes.eocol = getEOColumn(grid);
+    bestRes.oncol = onColumn(grid, bestRes.eocol);
     return bestRes;
 }
 
 //合成数据包，输出路径即取丢块
-QVector<int> AutoPath::outPutPath(const PathResult& res){
+QVector<int> AutoPath::outPutPath(PathResult& res){
     if (!res.isFeasible) return {};
+    //std::sort(res.taskBlocks.begin(), res.taskBlocks.end());
+    qDebug() << "now taskBlocks:" << res.taskBlocks;
     QVector<int> take_and_waste;
+    qDebug() << "now eocol:" << res.eocol;
+    qDebug() << "now col:" << res.colIndex;
+    qDebug() << "now oncol:" << res.oncol;
+    if (res.eocol >= 0 && res.eocol == res.colIndex && res.taskBlocks[0] > 3 && res.oncol != 0){
+        res.taskBlocks.clear();
+        res.taskBlocks.append(res.oncol);
+        qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
+        res.wasteBlocks.clear();
+    }
+    else if (res.eocol >= 0 && res.eocol == res.colIndex && res.oncol == 0){
+        res.taskBlocks.removeLast();
+        qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
+        res.wasteBlocks.clear();
+    }
+    else if(res.eocol >= 0 && res.eocol != res.colIndex && res.taskBlocks[0] < 4 && res.oncol == 0){
+        res.colIndex = res.eocol;
+        qDebug() << "now eocol:" << res.colIndex;
+        res.taskBlocks.removeLast();
+        qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
+        res.wasteBlocks.clear();
+    }
+    else if(res.eocol >= 0 && res.eocol != res.colIndex && res.oncol != 0){
+        res.colIndex = res.eocol;
+        qDebug() << "now eocol:" << res.colIndex;
+        res.taskBlocks.clear();
+        res.taskBlocks.append(res.oncol);
+        qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
+        res.wasteBlocks.clear();
+    }
     if (res.colIndex == 0) {take_and_waste << 3 << 3 << 6 << 9 << 12;}
     else if (res.colIndex == 1) {take_and_waste << 2 << 2 << 5 << 8 << 11;}
     else if (res.colIndex == 2) {take_and_waste << 1 << 1 << 4 << 7 << 10;}

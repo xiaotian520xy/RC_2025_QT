@@ -19,7 +19,7 @@
      <x>70</x>
      <y>20</y>
      <width>301</width>
-     <height>461</height>
+     <height>411</height>
     </rect>
    </property>
    <widget class="QPushButton" name="Button_11">
@@ -366,6 +366,45 @@
    </property>
    <property name="text">
     <string>FA</string>
+   </property>
+  </widget>
+  <widget class="QPushButton" name="Button_path3">
+   <property name="geometry">
+    <rect>
+     <x>60</x>
+     <y>440</y>
+     <width>100</width>
+     <height>27</height>
+    </rect>
+   </property>
+   <property name="text">
+    <string>path3</string>
+   </property>
+  </widget>
+  <widget class="QPushButton" name="Button_path2">
+   <property name="geometry">
+    <rect>
+     <x>170</x>
+     <y>440</y>
+     <width>100</width>
+     <height>27</height>
+    </rect>
+   </property>
+   <property name="text">
+    <string>path2</string>
+   </property>
+  </widget>
+  <widget class="QPushButton" name="Button_path1">
+   <property name="geometry">
+    <rect>
+     <x>280</x>
+     <y>440</y>
+     <width>100</width>
+     <height>27</height>
+    </rect>
+   </property>
+   <property name="text">
+    <string>path1</string>
    </property>
   </widget>
  </widget>

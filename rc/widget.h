@@ -64,15 +64,23 @@ private slots:
 
     void on_Button_R2_clicked();
 
+    void on_Button_path1_toggled(bool checked);
+
+    void on_Button_path2_toggled(bool checked);
+
+    void on_Button_path3_toggled(bool checked);
+
 private:
     Ui::Widget *ui;
     QSerialPort *serialPort;
     QByteArray dataBuffer;
+    QByteArray reDataBuffer;
     QByteArray R1Buffer;//r1块储存列表
     QByteArray R2Buffer;//r2块储存列表
     QByteArray FaBuffer;//假块列表
     uint8_t count = 0;
     uint8_t mode = 0;
+    bool reflag = false;
     std::vector<std::vector<int>> mapID = {{},
             {0,2},{0,1},{0,0},
             {1,2},{1,1},{1,0},
@@ -91,5 +99,6 @@ private:
     void setGrid();
     QByteArray vecToQby(QVector<int> re);
     uint8_t get_r1_path(const QVector<int> &path);
+    void Clear();
 };
 #endif // WIDGET_H

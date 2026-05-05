@@ -55,6 +55,9 @@ Widget::Widget(QWidget *parent)
                }
            }
 
+           ui->Button_path1->setCheckable(true);
+           ui->Button_path2->setCheckable(true);
+           ui->Button_path3->setCheckable(true);
            ui->Button_send->setEnabled(false);
            ui->textBrowser->clear();
 }
@@ -292,76 +295,92 @@ uint8_t Widget::get_r1_path(const QVector<int> &path)
     if(k > 0){
         return r2_path;
     }else{
-        int8_t dif = R1Buffer[0] - r2_path;
         if(l > 0){
             return 3;
-        }else if(dif == -1){
+        }else if(R1Buffer[0] - 2 == 0 && r2_path == 1){
             return 2;
-        }else if(dif == -2 || dif % 3 == 1){
-            return 1;
         }else{
-            return 0;
+            return 1;
         }
     }
 }
 
 void Widget::on_Button_send_clicked()
 {
-    dataBuffer = R1Buffer + R2Buffer + FaBuffer;
     QByteArray sendData;
-    if (dataBuffer.isEmpty()) {
-        QMessageBox::warning(this, "警告", "没有数据可发送");
-        return;
-    }
-    if(dataBuffer.size() != 8){
-        QMessageBox::warning(this, "警告", "数据位数不准确");
-        return;
-    }
+    if (!reflag){
+        dataBuffer = R1Buffer + R2Buffer + FaBuffer;
+        if (dataBuffer.isEmpty()) {
+            QMessageBox::warning(this, "警告", "没有数据可发送");
+            return;
+        }
+        if(dataBuffer.size() != 8 && reflag == false){
+            QMessageBox::warning(this, "警告", "数据位数不准确");
+            return;
+        }
+        setGrid();//设置地图
+        AutoPath ap;
+        PathResult result = ap.planBestPath(grid);//执行算法
+        QVector<int> path = ap.outPutPath(result);//输出结果
 
-    setGrid();//设置地图
-    AutoPath ap;
-    PathResult result = ap.planBestPath(grid);//执行算法
-    QVector<int> path = ap.outPutPath(result);//输出结果
+        if (R1Buffer.contains(static_cast<char>(1)) && path[0] == 1) {
+            path.insert(1, 1);
+        }
+        else if (R1Buffer.contains(static_cast<char>(2)) && path[0] == 2) {
+            path.insert(1, 1);
+        }
+        else if (R1Buffer.contains(static_cast<char>(3)) && path[0] == 3) {
+            path.insert(1, 1);
+        }
+        else path.insert(1, 0);
+        path.insert(path.begin() + 1, get_r1_path(path));
 
-    if (R1Buffer.contains(static_cast<char>(1)) && path[0] == 1) {
-        path.insert(1, 1);
+        //转换结果并添加包头包尾
+        if (result.isFeasible){
+            sendData = vecToQby(path);
+            sendData.prepend(0xAA);
+            sendData.append(0xBB);
+            serialPort->write(sendData);
+            QString hexString = sendData.toHex(' ').toUpper();
+            ui->textBrowser->append("已发送: " + hexString);
+            sendData.remove(0, 1);
+            sendData.chop(1);
+        }
+        else{
+            ui->textBrowser->append("数据无效");
+        }
     }
-    else if (R1Buffer.contains(static_cast<char>(2)) && path[0] == 2) {
-        path.insert(1, 1);
-    }
-    else if (R1Buffer.contains(static_cast<char>(3)) && path[0] == 3) {
-        path.insert(1, 1);
-    }
-    else path.insert(1, 0);
-    path.insert(path.begin() + 1, get_r1_path(path));
-
-    //转换结果并添加包头包尾
-    if (result.isFeasible){
-        sendData = vecToQby(path);
-        sendData.prepend(0xAA);
-        sendData.append(0xBB);
+    else{
+        reDataBuffer += R2Buffer;
+        if (reDataBuffer.size() < 5) {
+                reDataBuffer.append(5 - reDataBuffer.size(), '\0');
+        }
+        sendData = reDataBuffer;
+        sendData.prepend(0xCC);
+        sendData.append(0xDD);
         serialPort->write(sendData);
         QString hexString = sendData.toHex(' ').toUpper();
         ui->textBrowser->append("已发送: " + hexString);
         sendData.remove(0, 1);
         sendData.chop(1);
     }
-    else{
-        ui->textBrowser->append("数据无效");
-    }
 }
-
-void Widget::on_clearButton_clicked()
-{
+void Widget::Clear(){
     R1Buffer.clear();
     R2Buffer.clear();
     FaBuffer.clear();
+    reDataBuffer.clear();
     for (int i = 0; i < buttonStates.size(); i++) {
         buttonStates[i] = false;
         numberButtons[i]->setStyleSheet("");
     }
     mode = 0;
     updateDisplay();
+}
+
+void Widget::on_clearButton_clicked()
+{
+    Clear();
     ui->textBrowser->append("已清空所有数据");
 }
 
@@ -381,4 +400,112 @@ void Widget::on_Button_R2_clicked()
 {
     mode = 2;
 }
+
+void Widget::on_Button_path1_toggled(bool checked)
+{
+    if (checked) {
+        reflag = true;
+        Clear();
+        ui->Button_path1->setStyleSheet(
+            "QPushButton {"
+            "    background-color: #3498db;"
+            "    color: white;"
+            "}"
+        );
+        ui->Button_R1->setEnabled(false);
+        ui->Button_R2->setEnabled(false);
+        ui->Button_FA->setEnabled(false);
+        ui->Button_path2->setEnabled(false);
+        ui->Button_path3->setEnabled(false);
+        mode = 2;
+        reDataBuffer.append(static_cast<char>(1));
+
+    } else {
+        reflag = false;
+        ui->Button_path1->setStyleSheet(
+            "QPushButton {"
+            "    background-color: #f0f0f0;"
+            "    color: black;"
+            "}"
+        );
+        ui->Button_R1->setEnabled(true);
+        ui->Button_R2->setEnabled(true);
+        ui->Button_FA->setEnabled(true);
+        ui->Button_path2->setEnabled(true);
+        ui->Button_path3->setEnabled(true);
+        reDataBuffer.clear();
+    }
+}
+
+void Widget::on_Button_path2_toggled(bool checked)
+{
+    if (checked) {
+        reflag = true;
+        Clear();
+        ui->Button_path2->setStyleSheet(
+            "QPushButton {"
+            "    background-color: #3498db;"
+            "    color: white;"
+            "}"
+        );
+        ui->Button_R1->setEnabled(false);
+        ui->Button_R2->setEnabled(false);
+        ui->Button_FA->setEnabled(false);
+        ui->Button_path1->setEnabled(false);
+        ui->Button_path3->setEnabled(false);
+        mode = 2;
+        reDataBuffer.append(static_cast<char>(2));
+    } else {
+        reflag = false;
+        ui->Button_path2->setStyleSheet(
+            "QPushButton {"
+            "    background-color: #f0f0f0;"
+            "    color: black;"
+            "}"
+        );
+        ui->Button_R1->setEnabled(true);
+        ui->Button_R2->setEnabled(true);
+        ui->Button_FA->setEnabled(true);
+        ui->Button_path1->setEnabled(true);
+        ui->Button_path3->setEnabled(true);
+        reDataBuffer.clear();
+    }
+}
+
+
+void Widget::on_Button_path3_toggled(bool checked)
+{
+    if (checked) {
+        reflag = true;
+        Clear();
+        ui->Button_path3->setStyleSheet(
+            "QPushButton {"
+            "    background-color: #3498db;"
+            "    color: white;"
+            "}"
+        );
+        ui->Button_R1->setEnabled(false);
+        ui->Button_R2->setEnabled(false);
+        ui->Button_FA->setEnabled(false);
+        ui->Button_path2->setEnabled(false);
+        ui->Button_path1->setEnabled(false);
+        mode = 2;
+        reDataBuffer.append(static_cast<char>(3));
+    } else {
+        reflag = false;
+        ui->Button_path3->setStyleSheet(
+            "QPushButton {"
+            "    background-color: #f0f0f0;"
+            "    color: black;"
+            "}"
+        );
+        ui->Button_R1->setEnabled(true);
+        ui->Button_R2->setEnabled(true);
+        ui->Button_FA->setEnabled(true);
+        ui->Button_path2->setEnabled(true);
+        ui->Button_path1->setEnabled(true);
+        reDataBuffer.clear();
+    }
+}
+
 
