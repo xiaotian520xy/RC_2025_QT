@@ -13,8 +13,9 @@
  *1      6  5  4
  *0      3  2  1
  *
- *       3  2  1    c
+ *       0  1  2    c
  */
+
 
 enum BlockType {
     EMPTY = 0,
@@ -39,9 +40,11 @@ struct PathResult {
     int colIndex; // 3=左, 2=中, 1=右
     int eocol;
     int oncol;
+    int sidepick;
+    bool dmrn;
     QVector<int> taskBlocks;  // 存放作为任务取走的ID
     QVector<int> wasteBlocks; // 存放作为丢弃取走的ID
-    PathResult() : isFeasible(false), totalTime(0), colIndex(-1), eocol(-1), oncol(false) {}
+    PathResult() : isFeasible(false), totalTime(0), colIndex(-1), eocol(-1), oncol(false), sidepick(0) ,dmrn(false){}
 };
 
 class AutoPath
@@ -54,7 +57,8 @@ private:
     int getBlockID(int r, int c);
     int changeColID(int id);
     bool isFaColumn(const QVector<QVector<BlockType>> &grid, int col);
-    bool isEmptyOrOneColumn(const QVector<QVector<BlockType>> &grid, int col);
+    bool dMRN(const QVector<QVector<BlockType>> &grid);
+    int EmptyOrOneColumn(const QVector<QVector<BlockType>> &grid, int col);
     int getEOColumn(const QVector<QVector<BlockType>> &grid);
     int onColumn(const QVector<QVector<BlockType>> &grid, int col);
     PathResult pathDecision(int col, const QVector<QVector<BlockType>>& grid);

@@ -1,5 +1,6 @@
 #include "autopath.h"
-
+#define EnableSidePick
+//#define DisableSidePick
 AutoPath::AutoPath() {}
 TimeConfig g_time;
 
@@ -36,6 +37,11 @@ int AutoPath::onColumn(const QVector<QVector<BlockType>> &grid, int col)
 
 }
 
+bool AutoPath::dMRN(const QVector<QVector<BlockType>> &grid){
+    if(grid[0][1] == R1 && grid[3][1] == R1) return true;
+    else return false;
+}
+
 bool AutoPath::isFaColumn(const QVector<QVector<BlockType>> &grid, int col)
 {
     for (uint8_t i = 0; i < 4; i++){
@@ -46,7 +52,7 @@ bool AutoPath::isFaColumn(const QVector<QVector<BlockType>> &grid, int col)
     return true;
 }
 
-bool AutoPath::isEmptyOrOneColumn(const QVector<QVector<BlockType>> &grid, int col)
+int AutoPath::EmptyOrOneColumn(const QVector<QVector<BlockType>> &grid, int col)
 {
     int n1 = 0;
     int n2 = 0;
@@ -57,16 +63,24 @@ bool AutoPath::isEmptyOrOneColumn(const QVector<QVector<BlockType>> &grid, int c
             n1++;
         }
     }
+#ifdef EnableSidePick
     if(n2 < 2 && n1 < 1 && isFaColumn(grid, col)){
-        return true;
+        return 1;
     }
-    //else if(n2 < 1 && n1 < 2 && isFaColumn(grid, col)){
-    //    return true;
-    //}
     else{
-        return false;
+        return 0;
     }
-    return false;
+#endif
+
+#ifdef DisableSidePick
+    if(n2 < 2 && n1 < 3 && isFaColumn(grid, col)){
+        if (n1 == 0) return 1;
+        else return n1;
+    }
+    else{
+        return 0;
+    }
+#endif
 }
 
 int AutoPath::getEOColumn(const QVector<QVector<BlockType>> &grid)
@@ -75,17 +89,32 @@ int AutoPath::getEOColumn(const QVector<QVector<BlockType>> &grid)
     QVector <int> gcol;
     gcol.clear();
     for(int i = 0; i < 3; i++){
-        if(isEmptyOrOneColumn(grid, i)){
+        int num = EmptyOrOneColumn(grid, i);
+        if(num != 0){
             l++;
             gcol.append(i);
-            qDebug() << i;
+            gcol.append(num);
         }
     }
+
+#ifdef EnableSidePick
     if(l == 0){
         return -1;
-    }else if(l > 0){
+    }else if(l == 1){
         return gcol[0];
     }
+#endif
+
+#ifdef DisableSidePick
+    if(l == 0){
+        return -1;
+    }else if(l == 1){
+        return gcol[0];
+    }else if(l == 2){
+        if(gcol[1] - gcol[3] >= 0 && gcol[0] != 1) return gcol[0];
+        else return gcol[2];
+    }
+#endif
     return -1;
 }
 //单列计算时间
@@ -94,7 +123,7 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
     res.colIndex = col;
     res.isFeasible = true;
     res.totalTime = 0;
-
+    res.sidepick = 0;
     uint8_t take_count = 0;
     uint8_t r1_count = 0;
     for (uint8_t i = 0; i < 4; i++){
@@ -163,6 +192,7 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
                         if (res.taskBlocks.contains(side_id)) continue;
                         res.totalTime += g_time.side_pick;
                         res.taskBlocks.append(side_id);
+                        res.sidepick++;
                         take_count++;
                         if(take_count + farRealBlock >= 2) break;
                     }
@@ -186,7 +216,7 @@ PathResult AutoPath::planBestPath(const QVector<QVector<BlockType>>& grid) {
             if (current.taskBlocks[0] < 4 && current.taskBlocks[0] != changeColID(current.colIndex)){
                 current.totalTime += g_time.move_time;
              }
-             if (current.totalTime < minTime){
+             if (current.totalTime <= minTime){
                 minTime = current.totalTime;
                 bestRes = current;
              }
@@ -194,6 +224,7 @@ PathResult AutoPath::planBestPath(const QVector<QVector<BlockType>>& grid) {
     }
     bestRes.eocol = getEOColumn(grid);
     bestRes.oncol = onColumn(grid, bestRes.eocol);
+    bestRes.dmrn = dMRN(grid);
     return bestRes;
 }
 
@@ -206,31 +237,39 @@ QVector<int> AutoPath::outPutPath(PathResult& res){
     qDebug() << "now eocol:" << res.eocol;
     qDebug() << "now col:" << res.colIndex;
     qDebug() << "now oncol:" << res.oncol;
-    if (res.eocol >= 0 && res.eocol == res.colIndex && res.taskBlocks[0] > 3 && res.oncol != 0){
-        res.taskBlocks.clear();
-        res.taskBlocks.append(res.oncol);
-        qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
-        res.wasteBlocks.clear();
-    }
-    else if (res.eocol >= 0 && res.eocol == res.colIndex && res.oncol == 0){
-        res.taskBlocks.removeLast();
-        qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
-        res.wasteBlocks.clear();
-    }
-    else if(res.eocol >= 0 && res.eocol != res.colIndex && res.taskBlocks[0] < 4 && res.oncol == 0){
-        res.colIndex = res.eocol;
-        qDebug() << "now eocol:" << res.colIndex;
-        res.taskBlocks.removeLast();
-        qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
-        res.wasteBlocks.clear();
-    }
-    else if(res.eocol >= 0 && res.eocol != res.colIndex && res.oncol != 0){
-        res.colIndex = res.eocol;
-        qDebug() << "now eocol:" << res.colIndex;
-        res.taskBlocks.clear();
-        res.taskBlocks.append(res.oncol);
-        qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
-        res.wasteBlocks.clear();
+    qDebug() << "now dmrn:" << res.dmrn;
+#ifdef EnableSidePick
+    if (res.eocol >= 0){
+#endif
+#ifdef DisableSidePick
+    if (res.sidepick > 0 && res.eocol >= 0){
+#endif
+        if (res.eocol == res.colIndex && res.taskBlocks[0] > 3 && res.oncol != 0 && !res.dmrn){
+            res.taskBlocks.clear();
+            res.taskBlocks.append(res.oncol);
+            qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
+            res.wasteBlocks.clear();
+        }
+        else if (res.eocol == res.colIndex && res.oncol == 0){
+            res.taskBlocks.removeLast();
+            qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
+            res.wasteBlocks.clear();
+        }
+        else if(res.eocol != res.colIndex && res.taskBlocks[0] < 4 && res.oncol == 0){
+            res.colIndex = res.eocol;
+            qDebug() << "now eocol:" << res.colIndex;
+            res.taskBlocks.removeLast();
+            qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
+            res.wasteBlocks.clear();
+        }
+        else if(res.eocol != res.colIndex && res.oncol != 0 && !res.dmrn){
+            res.colIndex = res.eocol;
+            qDebug() << "now eocol:" << res.colIndex;
+            res.taskBlocks.clear();
+            res.taskBlocks.append(res.oncol);
+            qDebug() << "After removal - taskBlocks:" << res.taskBlocks;
+            res.wasteBlocks.clear();
+        }
     }
     if (res.colIndex == 0) {take_and_waste << 3 << 3 << 6 << 9 << 12;}
     else if (res.colIndex == 1) {take_and_waste << 2 << 2 << 5 << 8 << 11;}
