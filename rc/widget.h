@@ -12,6 +12,7 @@
 #include <QList>
 #include <QVector>
 #include "autopath.h"
+#include <QButtonGroup>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class Widget; }
@@ -70,17 +71,24 @@ private slots:
 
     void on_Button_path3_toggled(bool checked);
 
+    void on_place_three_area_clicked(bool checked);
+
+    void on_way_three_area_clicked(bool checked);
+
 private:
     Ui::Widget *ui;
     QSerialPort *serialPort;
     QByteArray dataBuffer;
     QByteArray reDataBuffer;
+    QByteArray threeAreaBuffer;
     QByteArray R1Buffer;//r1块储存列表
     QByteArray R2Buffer;//r2块储存列表
     QByteArray FaBuffer;//假块列表
     uint8_t count = 0;
     uint8_t mode = 0;
     bool reflag = false;
+    bool three_area_flag = false;
+    bool way_flag = true;
     std::vector<std::vector<int>> mapID = {{},
             {0,2},{0,1},{0,0},
             {1,2},{1,1},{1,0},

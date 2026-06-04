@@ -54,10 +54,12 @@ Widget::Widget(QWidget *parent)
                    }
                }
            }
-
            ui->Button_path1->setCheckable(true);
            ui->Button_path2->setCheckable(true);
            ui->Button_path3->setCheckable(true);
+           ui->place_three_area->setCheckable(true);
+           ui->way_three_area->setCheckable(true);
+           ui->way_three_area->setChecked(true);
            ui->Button_send->setEnabled(false);
            ui->textBrowser->clear();
 }
@@ -308,7 +310,7 @@ uint8_t Widget::get_r1_path(const QVector<int> &path)
 void Widget::on_Button_send_clicked()
 {
     QByteArray sendData;
-    if (!reflag){
+    if (!reflag && !three_area_flag){
         dataBuffer = R1Buffer + R2Buffer + FaBuffer;
         if (dataBuffer.isEmpty()) {
             QMessageBox::warning(this, "警告", "没有数据可发送");
@@ -350,10 +352,33 @@ void Widget::on_Button_send_clicked()
             ui->textBrowser->append("数据无效");
         }
     }
+    else if(!reflag && three_area_flag){
+        if (way_flag) threeAreaBuffer.append(static_cast<char>(1));
+        else threeAreaBuffer.append(static_cast<char>(0));
+        if (threeAreaBuffer.size() != 2) {
+            QMessageBox::warning(this, "警告", "数据位数不准确");
+            threeAreaBuffer.clear();
+            return;
+        }
+        sendData = threeAreaBuffer;
+        sendData.prepend(0xEE);
+        sendData.append(0xFF);
+        serialPort->write(sendData);
+        QString hexString = sendData.toHex(' ').toUpper();
+        ui->textBrowser->append("已发送: " + hexString);
+        sendData.remove(0, 1);
+        sendData.chop(1);
+        threeAreaBuffer.resize(1);
+    }
     else{
+        int count = reDataBuffer.size();
         reDataBuffer += R2Buffer;
         if (reDataBuffer.size() < 5) {
                 reDataBuffer.append(5 - reDataBuffer.size(), '\0');
+        }
+        else if(reDataBuffer.size() < 1 || reDataBuffer.size() > 5) {
+            QMessageBox::warning(this, "警告", "数据位数不准确");
+            return;
         }
         sendData = reDataBuffer;
         sendData.prepend(0xCC);
@@ -363,6 +388,7 @@ void Widget::on_Button_send_clicked()
         ui->textBrowser->append("已发送: " + hexString);
         sendData.remove(0, 1);
         sendData.chop(1);
+        reDataBuffer.resize(count);
     }
 }
 void Widget::Clear(){
@@ -370,18 +396,18 @@ void Widget::Clear(){
     R2Buffer.clear();
     FaBuffer.clear();
     reDataBuffer.clear();
+    threeAreaBuffer.clear();
     for (int i = 0; i < buttonStates.size(); i++) {
         buttonStates[i] = false;
         numberButtons[i]->setStyleSheet("");
     }
     mode = 0;
-    updateDisplay();
 }
 
 void Widget::on_clearButton_clicked()
 {
     Clear();
-    ui->textBrowser->append("已清空所有数据");
+    ui->textBrowser->setText("已清空所有数据");
 }
 
 void Widget::on_Button_FA_clicked()
@@ -404,21 +430,40 @@ void Widget::on_Button_R2_clicked()
 void Widget::on_Button_path1_toggled(bool checked)
 {
     if (checked) {
-        reflag = true;
-        Clear();
-        ui->Button_path1->setStyleSheet(
-            "QPushButton {"
-            "    background-color: #3498db;"
-            "    color: white;"
-            "}"
-        );
-        ui->Button_R1->setEnabled(false);
-        ui->Button_R2->setEnabled(false);
-        ui->Button_FA->setEnabled(false);
-        ui->Button_path2->setEnabled(false);
-        ui->Button_path3->setEnabled(false);
-        mode = 2;
-        reDataBuffer.append(static_cast<char>(1));
+        if(!three_area_flag) {
+            reflag = true;
+            Clear();
+            ui->textBrowser->setText("当前为重试模式，path对应梅林一列");
+            ui->Button_path1->setStyleSheet(
+                "QPushButton {"
+                "    background-color: #3498db;"
+                "    color: white;"
+                "}"
+            );
+            ui->Button_R1->setEnabled(false);
+            ui->Button_R2->setEnabled(false);
+            ui->Button_FA->setEnabled(false);
+            ui->Button_path2->setEnabled(false);
+            ui->Button_path3->setEnabled(false);
+            mode = 2;
+            reDataBuffer.append(static_cast<char>(1));
+            ui->textBrowser->append("选择走梅林第一列");
+        } else {
+            Clear();
+            ui->textBrowser->setText("当前为三区模式，path对应九宫格一列");
+            ui->Button_path1->setStyleSheet(
+                "QPushButton {"
+                "    background-color: #123456;"
+                "    color: white;"
+                "}"
+            );
+            ui->Button_path2->setEnabled(false);
+            ui->Button_path3->setEnabled(false);
+            threeAreaBuffer.append(static_cast<char>(1));
+            ui->textBrowser->append("选择九宫格第一列");
+            if (way_flag) ui->textBrowser->append("当前为斜着放");
+            else ui->textBrowser->append("当前为竖着放");
+        }
 
     } else {
         reflag = false;
@@ -434,27 +479,48 @@ void Widget::on_Button_path1_toggled(bool checked)
         ui->Button_path2->setEnabled(true);
         ui->Button_path3->setEnabled(true);
         reDataBuffer.clear();
+        threeAreaBuffer.clear();
+        ui->textBrowser->setText("已退出三区或重试模式");
     }
 }
 
 void Widget::on_Button_path2_toggled(bool checked)
 {
     if (checked) {
-        reflag = true;
-        Clear();
-        ui->Button_path2->setStyleSheet(
-            "QPushButton {"
-            "    background-color: #3498db;"
-            "    color: white;"
-            "}"
-        );
-        ui->Button_R1->setEnabled(false);
-        ui->Button_R2->setEnabled(false);
-        ui->Button_FA->setEnabled(false);
-        ui->Button_path1->setEnabled(false);
-        ui->Button_path3->setEnabled(false);
-        mode = 2;
-        reDataBuffer.append(static_cast<char>(2));
+        if(!three_area_flag) {
+            reflag = true;
+            Clear();
+            ui->textBrowser->setText("当前为重试模式，path对应梅林二列");
+            ui->Button_path2->setStyleSheet(
+                "QPushButton {"
+                "    background-color: #3498db;"
+                "    color: white;"
+                "}"
+            );
+            ui->Button_R1->setEnabled(false);
+            ui->Button_R2->setEnabled(false);
+            ui->Button_FA->setEnabled(false);
+            ui->Button_path1->setEnabled(false);
+            ui->Button_path3->setEnabled(false);
+            mode = 2;
+            reDataBuffer.append(static_cast<char>(2));
+            ui->textBrowser->append("选择走梅林第二列");
+        } else {
+            Clear();
+            ui->textBrowser->setText("当前为三区模式，path对应九宫格er列");
+            ui->Button_path2->setStyleSheet(
+                "QPushButton {"
+                "    background-color: #123456;"
+                "    color: white;"
+                "}"
+            );
+            ui->Button_path1->setEnabled(false);
+            ui->Button_path3->setEnabled(false);
+            threeAreaBuffer.append(static_cast<char>(2));
+            ui->textBrowser->append("选择九宫格第二列");
+            if (way_flag) ui->textBrowser->append("当前为斜着放");
+            else ui->textBrowser->append("当前为竖着放");
+        }
     } else {
         reflag = false;
         ui->Button_path2->setStyleSheet(
@@ -469,6 +535,8 @@ void Widget::on_Button_path2_toggled(bool checked)
         ui->Button_path1->setEnabled(true);
         ui->Button_path3->setEnabled(true);
         reDataBuffer.clear();
+        threeAreaBuffer.clear();
+        ui->textBrowser->setText("已退出三区或重试模式");
     }
 }
 
@@ -476,21 +544,40 @@ void Widget::on_Button_path2_toggled(bool checked)
 void Widget::on_Button_path3_toggled(bool checked)
 {
     if (checked) {
-        reflag = true;
-        Clear();
-        ui->Button_path3->setStyleSheet(
-            "QPushButton {"
-            "    background-color: #3498db;"
-            "    color: white;"
-            "}"
-        );
-        ui->Button_R1->setEnabled(false);
-        ui->Button_R2->setEnabled(false);
-        ui->Button_FA->setEnabled(false);
-        ui->Button_path2->setEnabled(false);
-        ui->Button_path1->setEnabled(false);
-        mode = 2;
-        reDataBuffer.append(static_cast<char>(3));
+        if(!three_area_flag) {
+            reflag = true;
+            Clear();
+            ui->textBrowser->setText("当前为重试模式，path对应梅林三列");
+            ui->Button_path3->setStyleSheet(
+                "QPushButton {"
+                "    background-color: #3498db;"
+                "    color: white;"
+                "}"
+            );
+            ui->Button_R1->setEnabled(false);
+            ui->Button_R2->setEnabled(false);
+            ui->Button_FA->setEnabled(false);
+            ui->Button_path2->setEnabled(false);
+            ui->Button_path1->setEnabled(false);
+            mode = 2;
+            reDataBuffer.append(static_cast<char>(3));
+            ui->textBrowser->append("选择走梅林第三列");
+        } else {
+            Clear();
+            ui->textBrowser->setText("当前为三区模式，path对应九宫格三列");
+            ui->Button_path3->setStyleSheet(
+                "QPushButton {"
+                "    background-color: #123456;"
+                "    color: white;"
+                "}"
+            );
+            ui->Button_path2->setEnabled(false);
+            ui->Button_path1->setEnabled(false);
+            threeAreaBuffer.append(static_cast<char>(3));
+            ui->textBrowser->append("选择九宫格第三列");
+            if (way_flag) ui->textBrowser->append("当前为斜着放");
+            else ui->textBrowser->append("当前为竖着放");
+        }
     } else {
         reflag = false;
         ui->Button_path3->setStyleSheet(
@@ -505,7 +592,31 @@ void Widget::on_Button_path3_toggled(bool checked)
         ui->Button_path2->setEnabled(true);
         ui->Button_path1->setEnabled(true);
         reDataBuffer.clear();
+        threeAreaBuffer.clear();
+        ui->textBrowser->setText("已退出三区或重试模式");
     }
 }
 
+void Widget::on_place_three_area_clicked(bool checked)
+{
+    if (checked){
+        three_area_flag = true;
+        ui->textBrowser->setText("已选择三区模式，默认斜着放");
+    } else {
+        three_area_flag = false;
+        ui->textBrowser->setText("已退出三区模式");
+    }
+}
+
+
+void Widget::on_way_three_area_clicked(bool checked)
+{
+    if (checked){
+        way_flag = true;
+        ui->textBrowser->append("已选择斜着放");
+    } else {
+        way_flag = false;
+        ui->textBrowser->append("已选择竖着放");
+    }
+}
 

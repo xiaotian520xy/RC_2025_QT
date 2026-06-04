@@ -319,7 +319,7 @@
   <widget class="QPushButton" name="clearButton">
    <property name="geometry">
     <rect>
-     <x>620</x>
+     <x>640</x>
      <y>360</y>
      <width>93</width>
      <height>91</height>
@@ -405,6 +405,32 @@
    </property>
    <property name="text">
     <string>path1</string>
+   </property>
+  </widget>
+  <widget class="QCheckBox" name="place_three_area">
+   <property name="geometry">
+    <rect>
+     <x>560</x>
+     <y>370</y>
+     <width>61</width>
+     <height>25</height>
+    </rect>
+   </property>
+   <property name="text">
+    <string>place</string>
+   </property>
+  </widget>
+  <widget class="QCheckBox" name="way_three_area">
+   <property name="geometry">
+    <rect>
+     <x>560</x>
+     <y>420</y>
+     <width>124</width>
+     <height>25</height>
+    </rect>
+   </property>
+   <property name="text">
+    <string>way</string>
    </property>
   </widget>
  </widget>
