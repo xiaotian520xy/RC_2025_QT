@@ -61,7 +61,8 @@ private:
     int EmptyOrOneColumn(const QVector<QVector<BlockType>> &grid, int col);
     int getEOColumn(const QVector<QVector<BlockType>> &grid);
     int onColumn(const QVector<QVector<BlockType>> &grid, int col);
-    PathResult pathDecision(int col, const QVector<QVector<BlockType>>& grid);
+    PathResult pathDecision(int col, int subset, const QVector<int>& entry_t2_ids, const QVector<QVector<BlockType>>& grid);
+    PathResult solve(int col, const QVector<QVector<BlockType>>& grid);
 };
 
 #endif // AUTOPATH_H

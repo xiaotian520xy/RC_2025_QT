@@ -3,7 +3,6 @@
 //#define DisableSidePick
 AutoPath::AutoPath() {}
 TimeConfig g_time;
-
 //获取r行c列块id
 int AutoPath::getBlockID(int r, int c){
     if (c == 0) return 3 + r * 3;
@@ -117,8 +116,9 @@ int AutoPath::getEOColumn(const QVector<QVector<BlockType>> &grid)
 #endif
     return -1;
 }
+
 //单列计算时间
-PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& grid) {
+PathResult AutoPath::pathDecision(int col, int subset, const QVector<int>& entry_t2_ids, const QVector<QVector<BlockType>>& grid) {
     PathResult res;
     res.colIndex = col;
     res.isFeasible = true;
@@ -132,23 +132,13 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
             return res;//有假则不取
         }
     }
-    bool startOnPath = (grid[0][col] == R2);
-    if (!startOnPath) {
-        int bestSideId = -1;
-        for (int c = 0; c < 3; c++) {
-            if (c == col) continue;
-            if (grid[0][c] == R2) {
-                bestSideId = getBlockID(0, c);
-                res.taskBlocks.append(bestSideId);
-                break;
-            }
-        }
-        if (bestSideId != -1) {
-            take_count = 1;
-            res.totalTime += g_time.forward_pick;
-        }
+    for (int i = 0; i < static_cast<int>(entry_t2_ids.size()); ++i){
+        if (((subset >> i) & 1) == 0) continue;
+        int id = entry_t2_ids[i];
+        res.taskBlocks.append(getBlockID(0, id));
+        take_count++;
+        res.totalTime += g_time.forward_pick;
     }
-
     //计算所需时间，即能直走不侧取，能丢块不侧取，少r1则走之
     for (uint8_t i = 0; i < 4; i++){
         int current_id = getBlockID(i, col);
@@ -162,7 +152,7 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
                     res.totalTime += g_time.wait_clear_after;
             }
         }
-        else if (current_block == R2){
+        else if (current_block == R2 && !res.taskBlocks.contains(current_id)){
             if(take_count < 2){
                 res.totalTime += g_time.forward_pick;
                 res.taskBlocks.append(current_id);
@@ -205,23 +195,45 @@ PathResult AutoPath::pathDecision(int col, const QVector<QVector<BlockType>>& gr
         return res;
 }
 
-//比较时间，得出最佳路径
-PathResult AutoPath::planBestPath(const QVector<QVector<BlockType>>& grid) {
-    PathResult bestRes;
+PathResult AutoPath::solve(int col, const QVector<QVector<BlockType>>& grid){
+    PathResult entryBestRes;
+    QVector<int> entry_t2_ids;
     int minTime = 9999;
-
-    for (int i = 0; i < 3; i++) {
-        PathResult current = pathDecision(i, grid);
+    for (int id : {0, 1, 2}){
+        if (grid[0][id] == R2) entry_t2_ids.append(id);
+    }
+    int subset_total = 1 << static_cast<int>(entry_t2_ids.size());
+    for (int subset = 0; subset < subset_total; subset++){
+        PathResult current = pathDecision(col, subset, entry_t2_ids, grid);
         if (current.isFeasible) {
             if (current.taskBlocks[0] < 4 && current.taskBlocks[0] != changeColID(current.colIndex)){
                 current.totalTime += g_time.move_time;
              }
-             if (current.totalTime <= minTime){
+            if (current.totalTime < minTime){
+               minTime = current.totalTime;
+               entryBestRes = current;
+            }
+        }
+    }
+    return entryBestRes;
+}
+
+//比较时间，得出最佳路径
+PathResult AutoPath::planBestPath(const QVector<QVector<BlockType>>& grid) {
+    PathResult bestRes;
+    int minTime = 9999;
+    for (int i = 0; i < 3; i++) {
+        PathResult current = solve(i, grid);
+        if (current.isFeasible) {
+            qDebug() << "now time:" << current.totalTime;
+            qDebug() << "now taskBlocks:" << current.taskBlocks;
+             if (current.totalTime < minTime){
                 minTime = current.totalTime;
                 bestRes = current;
              }
         }
     }
+
     bestRes.eocol = getEOColumn(grid);
     bestRes.oncol = onColumn(grid, bestRes.eocol);
     bestRes.dmrn = dMRN(grid);
