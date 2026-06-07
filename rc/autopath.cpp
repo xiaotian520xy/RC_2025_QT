@@ -203,20 +203,38 @@ PathResult AutoPath::solve(int col, const QVector<QVector<BlockType>>& grid){
         if (grid[0][id] == R2) entry_t2_ids.append(id);
     }
     int subset_total = 1 << static_cast<int>(entry_t2_ids.size());
-    for (int subset = 1; subset < subset_total; subset++){
-        PathResult current = pathDecision(col, subset, entry_t2_ids, grid);
-        if (current.isFeasible) {
-            if (current.taskBlocks[0] < 4 && current.taskBlocks[0] != changeColID(current.colIndex)){
-                current.totalTime += g_time.move_time;
-             }
-            if (current.totalTime < minTime){
-               minTime = current.totalTime;
-               entryBestRes = current;
+    if (subset_total > 1){
+        for (int subset = 1; subset < subset_total; subset++){
+            PathResult current = pathDecision(col, subset, entry_t2_ids, grid);
+            if (current.isFeasible) {
+                if (current.taskBlocks[0] < 4 && current.taskBlocks[0] != changeColID(current.colIndex)){
+                    current.totalTime += g_time.move_time;
+                }
+                if (current.totalTime < minTime){
+                   minTime = current.totalTime;
+                   entryBestRes = current;
+                }
             }
         }
+        return entryBestRes;
     }
-    return entryBestRes;
+    else{
+        for (int subset = 0; subset < subset_total; subset++){
+            PathResult current = pathDecision(col, subset, entry_t2_ids, grid);
+            if (current.isFeasible) {
+                if (current.taskBlocks[0] < 4 && current.taskBlocks[0] != changeColID(current.colIndex)){
+                    current.totalTime += g_time.move_time;
+                }
+                if (current.totalTime < minTime){
+                   minTime = current.totalTime;
+                   entryBestRes = current;
+                }
+            }
+        }
+        return entryBestRes;
+    }
 }
+
 
 //比较时间，得出最佳路径
 PathResult AutoPath::planBestPath(const QVector<QVector<BlockType>>& grid) {
